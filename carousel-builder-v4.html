@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Carousel Builder by Dmitriymarketing</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,700&family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&family=Inter:wght@300;400;500;600;700;800;900&family=Oswald:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,500;1,700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,500;1,700&display=swap" rel="stylesheet">
+  <style>
+html,body{margin:0;background:#0a0a0a;height:100%;overflow:hidden}#root{height:100%}
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script>
+"use strict";
+const e = React.createElement;
+const { useState, useRef, useEffect, useCallback, useMemo, Fragment } = React;
+/* ============================================================
+ * Carousel Builder — самостоятельный React-компонент.
+ *
+ * Один файл. Без сторонних зависимостей кроме React.
+ * Рисует слайды на Canvas 1080×1350, экспорт в PNG.
+ *
+ * --------------- ТОЧКИ РАСШИРЕНИЯ ---------------
+ *
+ *  1. UI — палитра панели управления:
+ *     Объект `UI` ниже. Меняй цвета — поменяется вся обёртка.
+ *
+ *  2. ТЕМЫ СЛАЙДОВ (фон + цвета текста):
+ *     Объект `THEMES`. Можно добавить третью/четвёртую тему,
+ *     она автоматически появится в переключателе.
+ *
+ *  3. ШРИФТОВЫЕ НАБОРЫ:
+ *     Объект `FONT_SETS`. Новый набор — новый ключ.
+ *     Не забудь подгрузить шрифт в `FONTS_URL` (Google Fonts).
+ *
+ *  4. ПРЕСЕТЫ АКЦЕНТНЫХ ЦВЕТОВ:
+ *     Массив `ACCENT_PRESETS`. Просто список hex.
+ *
+ *  5. НОВЫЙ ТИП СЛАЙДА:
+ *     - добавь в `types` внутри SlideEditor
+ *     - обработай в `drawSlide` через ветку slide.type === "..."
+ *     - при необходимости добавь поля в `emptySlide()`
+ *
+ *  6. НОВАЯ ГЛОБАЛЬНАЯ ОПЦИЯ (тумблер сверху):
+ *     - useState в App
+ *     - проброс в `opts` через useMemo
+ *     - кнопка-тумблер в FooterPanel
+ *     - чтение в drawSlide
+ *
+ *  7. НОВАЯ ОПЦИЯ НА УРОВНЕ СЛАЙДА:
+ *     - дефолт в `emptySlide()`
+ *     - поле в SlideEditor
+ *     - чтение в drawSlide через slide.your_field
+ *
+ *  8. ДОБАВИТЬ КНОПКУ В ШАПКУ:
+ *     В `HeaderBar` рядом с уже существующими кнопками.
+ *
+ *  9. ИЗМЕНИТЬ РАЗМЕР СЛАЙДА:
+ *     Константы W=1080, H=1350 в drawSlide. После смены
+ *     подкрути зоны Z_TOP, Z_BOT, FOOTER_Y, PROGRESS_Y.
+ *
+ * 10. НОВЫЙ СТИЛЬ ПОДЛОЖКИ:
+ *     Блок "Подложка под текст" в drawSlide. Сейчас 2 стиля:
+ *     `card` и `quote`. Добавь третью ветку backdropStyle.
+ * ============================================================ */
+
+
+
+const FONTS_URL = "https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,700&family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&family=Inter:wght@300;400;500;600;700;800;900&family=Oswald:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,500;1,700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,500;1,700&display=swap";
+
+const GLOBAL_CSS = `
+  .cb-root *,.cb-root *::before,.cb-root *::after{box-sizing:border-box;margin:0;padding:0}
+  .cb-root{font-family:'Montserrat',-apple-system,BlinkMacSystemFont,sans-serif;-webkit-font-smoothing:antialiased;background:#0a0a0a;color:#f5f5f5}
+  .cb-root button{cursor:pointer;border:none;background:none;font-family:inherit;color:inherit}
+  .cb-root input,.cb-root textarea,.cb-root select{font-family:inherit;outline:none}
+  .cb-root textarea{resize:none}
+  .cb-root ::-webkit-scrollbar{width:8px;height:8px}
+  .cb-root ::-webkit-scrollbar-track{background:transparent}
+  .cb-root ::-webkit-scrollbar-thumb{background:#222;border-radius:4px}
+  .cb-root ::-webkit-scrollbar-thumb:hover{background:#333}
+  @keyframes cb-blink{0%,100%{opacity:1}50%{opacity:.2}}
+  .cb-root input[type="color"]{-webkit-appearance:none;appearance:none;border:none;cursor:pointer;background:transparent}
+  .cb-root input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
+  .cb-root input[type="color"]::-webkit-color-swatch{border:none;border-radius:6px}
+  .cb-thumbs::-webkit-scrollbar{height:6px}
+  .cb-range{-webkit-appearance:none;appearance:none;width:100%;height:4px;background:#262626;border-radius:2px;outline:none}
+  .cb-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:50%;background:#D4FA27;cursor:pointer}
+  .cb-range::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#D4FA27;cursor:pointer;border:none}
+`;
+
+const UI = {
+  bg: "#0a0a0a",
+  surface: "#141414",
+  surfaceAlt: "#1a1a1a",
+  border: "#262626",
+  borderActive: "#404040",
+  text: "#f5f5f5",
+  muted: "#888",
+  dim: "#555",
+  accent: "#D4FA27",
+  accentDim: "#A8C81F",
+  accentText: "#0a0a0a"
+};
+
+const THEMES = {
+  dark: {
+    name: "Тёмная",
+    bg: "#0F0F10", text: "#FFFFFF", body: "#E0E0E0", muted: "#7A7A82",
+    progressBg: "rgba(255,255,255,0.18)"
+  },
+  light: {
+    name: "Светлая",
+    bg: "#FAFAF7", text: "#1A1A1A", body: "#2A2A2A", muted: "#737373",
+    progressBg: "rgba(0,0,0,0.10)"
+  }
+};
+
+const FONT_SETS = {
+  montserrat: { label: "Montserrat", display: "'Montserrat', sans-serif", body: "'Montserrat', sans-serif", mono: "'Montserrat', sans-serif", weights: { display: 900, body: 500, mono: 600 }, italics: false, sub: "Заголовки + текст" },
+  editorial:  { label: "Editorial", display: "'Playfair Display', serif", body: "'DM Sans', sans-serif", mono: "'DM Mono', monospace", weights: { display: 900, body: 400, mono: 500 }, italics: true, sub: "Playfair + DM Sans" },
+  modern:     { label: "Modern", display: "'Inter', sans-serif", body: "'Inter', sans-serif", mono: "'Inter', sans-serif", weights: { display: 900, body: 400, mono: 600 }, italics: false, sub: "Inter — минимализм" },
+  bold:       { label: "Bold", display: "'Oswald', sans-serif", body: "'Manrope', sans-serif", mono: "'Manrope', sans-serif", weights: { display: 700, body: 500, mono: 600 }, italics: false, sub: "Oswald + Manrope" },
+  classic:    { label: "Classic", display: "'Cormorant Garamond', serif", body: "'Lora', serif", mono: "'Lora', serif", weights: { display: 700, body: 400, mono: 500 }, italics: true, sub: "Cormorant + Lora" },
+  oswald:     { label: "Oswald", display: "'Oswald', sans-serif", body: "'Oswald', sans-serif", mono: "'Oswald', sans-serif", weights: { display: 700, body: 400, mono: 600 }, italics: false, sub: "Oswald — гротеск" },
+  cormorant:  { label: "Cormorant", display: "'Cormorant Garamond', serif", body: "'Cormorant Garamond', serif", mono: "'Cormorant Garamond', serif", weights: { display: 700, body: 400, mono: 500 }, italics: true, sub: "Cormorant — классика" }
+};
+
+const ACCENT_PRESETS = ["#D4FA27","#FF4D2E","#2E78FF","#FF1F8F","#00D4A8","#FFB800","#A855F7","#FFEA00","#FFFFFF","#000000"];
+
+// ===== Утилиты цвета =====
+function hexToRgb(hex){
+  const c = hex.replace("#","");
+  const f = c.length === 3 ? c.split("").map(x=>x+x).join("") : c;
+  return { r: parseInt(f.slice(0,2),16), g: parseInt(f.slice(2,4),16), b: parseInt(f.slice(4,6),16) };
+}
+function relLuminance(hex){
+  const {r,g,b} = hexToRgb(hex);
+  const t = (v)=>{ const x = v/255; return x <= 0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4); };
+  return 0.2126*t(r) + 0.7152*t(g) + 0.0722*t(b);
+}
+function darken(hex, amount){
+  const {r,g,b} = hexToRgb(hex);
+  const m = 1 - amount;
+  const toHex = (v)=>{ const h = Math.max(0, Math.min(255, Math.round(v*m))).toString(16); return h.length===1?"0"+h:h; };
+  return "#"+toHex(r)+toHex(g)+toHex(b);
+}
+function ctaTextOn(accent){ return relLuminance(accent) > 0.55 ? "#1A1A1A" : "#FFFFFF"; }
+function effectiveAccent(accent, themeBg){
+  const isLightBg = relLuminance(themeBg) > 0.6;
+  if (isLightBg && relLuminance(accent) > 0.7) return darken(accent, 0.45);
+  return accent;
+}
+function rgbaFromHex(hex, alpha){
+  const {r,g,b} = hexToRgb(hex);
+  return "rgba("+r+","+g+","+b+","+alpha+")";
+}
+
+// ===== Загрузка картинок (с кэшем) =====
+const imageCache = new Map();
+function loadImage(src){
+  return new Promise((resolve) => {
+    if (!src){ resolve(null); return; }
+    if (imageCache.has(src)){ resolve(imageCache.get(src)); return; }
+    const img = new Image();
+    img.onload = () => { imageCache.set(src, img); resolve(img); };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+// Ресайз файла → data URL ≤ 1080×1350
+function fileToResizedDataURL(file, maxW, maxH){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        const r = Math.min(maxW / w, maxH / h, 1);
+        w = Math.round(w * r); h = Math.round(h * r);
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const cx = c.getContext("2d");
+        cx.drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// ===== Canvas helpers =====
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y); ctx.arcTo(x+w,y,x+w,y+r,r);
+  ctx.lineTo(x+w,y+h-r); ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+  ctx.lineTo(x+r,y+h); ctx.arcTo(x,y+h,x,y+h-r,r);
+  ctx.lineTo(x,y+r); ctx.arcTo(x,y,x+r,y,r);
+  ctx.closePath();
+}
+function wrapText(ctx,text,maxW){
+  const words = String(text).split(" ");
+  const lines = []; let line = "";
+  for (const w of words){
+    const t = line ? line+" "+w : w;
+    if (ctx.measureText(t).width > maxW && line){ lines.push(line); line = w; }
+    else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+// Перенос с учётом \n: каждый Enter — это новый параграф.
+// Двойной Enter (пустая строка) — пустая линия для визуального разрыва.
+function wrapTextMulti(ctx, text, maxW){
+  const paragraphs = String(text).split("\n");
+  const out = [];
+  for (let i = 0; i < paragraphs.length; i++){
+    const p = paragraphs[i];
+    if (p.trim() === ""){
+      out.push(""); // пустая строка → визуальный разрыв
+    } else {
+      const wrapped = wrapText(ctx, p, maxW);
+      for (const ln of wrapped) out.push(ln);
+    }
+  }
+  return out;
+}
+function tokenizeHeadline(text){
+  const segs = String(text).split(/(\*[^*]+\*)/g);
+  const tokens = [];
+  for (const s of segs){
+    if (!s) continue;
+    const accent = s.startsWith("*") && s.endsWith("*") && s.length>1;
+    const txt = accent ? s.slice(1,-1) : s;
+    for (const ch of txt) tokens.push({ ch, accent });
+  }
+  return tokens;
+}
+function layoutHeadlineLines(ctx, tokens, fontFn, maxW){
+  const lines = []; let line = []; let lineW = 0;
+  for (const tok of tokens){
+    // Hard break на \n — пользователь нажал Enter
+    if (tok.ch === "\n"){
+      lines.push(line);
+      line = []; lineW = 0;
+      continue;
+    }
+    ctx.font = fontFn(tok.accent);
+    const cw = ctx.measureText(tok.ch).width;
+    if (lineW + cw > maxW && line.length && tok.ch !== " "){
+      let breakAt = -1;
+      for (let i = line.length-1; i >= 0; i--){
+        if (line[i].ch === " "){ breakAt = i; break; }
+      }
+      if (breakAt > 0){
+        const rest = line.slice(breakAt+1);
+        const cut = line.slice(0, breakAt);
+        lines.push(cut);
+        line = rest.concat([tok]);
+        lineW = 0;
+        for (const t of line){ ctx.font = fontFn(t.accent); lineW += ctx.measureText(t.ch).width; }
+      } else { lines.push(line); line = [tok]; lineW = cw; }
+    } else { line.push(tok); lineW += cw; }
+  }
+  if (line.length) lines.push(line);
+  return lines;
+}
+
+// ===== drawSlide =====
+function drawSlide(canvas, slide, index, total, opts, img){
+  if (!canvas || !slide) return;
+  const W = 1080, H = 1350, PAD = 80;
+  const Z_TOP = 110, Z_BOT = 1078;
+  const FOOTER_Y = 1228;
+  const HEADER_Y = 80;
+  const PROGRESS_Y = 1300;
+  const CONTENT_W = W - PAD*2;
+  const HEADLINE_W = 920;
+
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  const themeKey = (slide.theme && slide.theme !== "default") ? slide.theme : opts.themeKey;
+  const theme = THEMES[themeKey] || THEMES.dark;
+
+  const accent = opts.accent;
+  const fs = opts.fontSet;
+  const nick = opts.nick;
+  const showCounter = opts.showCounter !== false;
+  const showNick = opts.showNick !== false && nick && nick.trim();
+  const showSwipe = opts.showSwipe !== false && index < total - 1 && slide.type !== "cta";
+  const showProgress = opts.showProgress !== false;
+
+  const hasImage = !!img;
+  // На фото фон визуально тёмный (за счёт градиента) — акцент берём в полную яркость.
+  // Без фото — корректируем под luminance темы (светлый акцент на светлом фоне затемняем).
+  const accentEff = hasImage ? accent : effectiveAccent(accent, theme.bg);
+  const ctaTextC = ctaTextOn(accent);
+  // Цвета текста: на фото всегда белые
+  const textColor = hasImage ? "#FFFFFF" : theme.text;
+  const bodyColor = hasImage ? "rgba(255,255,255,0.92)" : theme.body;
+  const eyebrowColor = hasImage ? "rgba(255,255,255,0.75)" : theme.muted;
+
+  const SZ = { eyebrow:26, badge:24, headlineCover:84, headline:76, body:43, statValue:200, statLabel:36, cta:38, footer:26, counter:25, swipe:22 };
+
+  // ---- 1. Фон: цвет или фото ----
+  if (hasImage){
+    // Заливка под фото (на случай прозрачных PNG)
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, W, H);
+    // cover-fit
+    const ir = img.width / img.height;
+    const cr = W / H;
+    let dx, dy, dw, dh;
+    if (ir > cr){ dh = H; dw = H * ir; dx = (W - dw) / 2; dy = 0; }
+    else { dw = W; dh = W / ir; dx = 0; dy = (H - dh) / 2; }
+    if (slide.blur){
+      // Резкая верхняя половина
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, H * 0.5); ctx.clip();
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.restore();
+      // Размытая нижняя половина
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, H * 0.5, W, H * 0.5); ctx.clip();
+      try { ctx.filter = "blur(22px)"; } catch(e){}
+      ctx.drawImage(img, dx, dy, dw, dh);
+      ctx.restore();
+      ctx.filter = "none";
+    } else {
+      ctx.drawImage(img, dx, dy, dw, dh);
+    }
+    // Градиент снизу
+    const gradOn = slide.gradient !== false; // дефолт ВКЛ при наличии фото
+    if (gradOn){
+      const strength = (slide.gradientStrength != null ? slide.gradientStrength : 80) / 100;
+      const lg = ctx.createLinearGradient(0, H * 0.33, 0, H);
+      lg.addColorStop(0,    "rgba(0,0,0,0)");
+      lg.addColorStop(0.35, "rgba(0,0,0," + (0.45 * strength).toFixed(3) + ")");
+      lg.addColorStop(0.7,  "rgba(0,0,0," + (0.78 * strength).toFixed(3) + ")");
+      lg.addColorStop(1,    "rgba(0,0,0," + (0.92 * strength).toFixed(3) + ")");
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, H * 0.33, W, H * 0.67);
+    }
+  } else {
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // ---- 1.5. Grid (полупрозрачная сетка как в Warm Grid) ----
+  if (opts.showGrid){
+    let gridColor;
+    if (hasImage){
+      gridColor = "rgba(255,255,255,0.10)";
+    } else {
+      gridColor = relLuminance(theme.bg) > 0.5 ? "rgba(0,0,0,0.07)" : "rgba(255,255,255,0.06)";
+    }
+    ctx.strokeStyle = gridColor;
+    ctx.lineWidth = 1;
+    const cell = 80;
+    ctx.beginPath();
+    for (let gx = 0; gx <= W; gx += cell){
+      ctx.moveTo(gx + 0.5, 0); ctx.lineTo(gx + 0.5, H);
+    }
+    for (let gy = 0; gy <= H; gy += cell){
+      ctx.moveTo(0, gy + 0.5); ctx.lineTo(W, gy + 0.5);
+    }
+    ctx.stroke();
+  }
+
+  // ---- 2. Header: счётчик + декор-линия ----
+  if (showCounter){
+    ctx.font = "600 "+SZ.counter+"px "+fs.mono;
+    ctx.fillStyle = hasImage ? "rgba(255,255,255,0.6)" : theme.muted;
+    ctx.textAlign = "right";
+    ctx.fillText(String(index+1).padStart(2,"0")+" / "+String(total).padStart(2,"0"), W - PAD, HEADER_Y);
+    ctx.textAlign = "left";
+    if (!hasImage){
+      const lg = ctx.createLinearGradient(PAD, 0, W*0.55, 0);
+      lg.addColorStop(0, accentEff);
+      lg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = lg;
+      ctx.fillRect(PAD, HEADER_Y - 2, W*0.55 - PAD, 2);
+    }
+  }
+
+  // ---- 3. Footer: ник + ЛИСТАЙ + прогресс ----
+  if (showNick){
+    ctx.font = "700 "+SZ.footer+"px "+fs.body;
+    ctx.fillStyle = textColor;
+    const nickText = nick.trim().startsWith("@") ? nick.trim() : "@"+nick.trim();
+    ctx.fillText(nickText, PAD, FOOTER_Y + SZ.footer);
+    ctx.beginPath();
+    ctx.arc(PAD - 22, FOOTER_Y + SZ.footer - 8, 5, 0, Math.PI*2);
+    ctx.fillStyle = accentEff;
+    ctx.fill();
+  }
+  if (showSwipe){
+    const sText = "ЛИСТАЙ";
+    ctx.font = "700 "+SZ.swipe+"px "+fs.mono;
+    const tw = ctx.measureText(sText).width;
+    const arrowW = 30, gap = 12;
+    const bpx = 22, bh = 50;
+    const bw = tw + bpx*2 + arrowW + gap;
+    const bx = W - PAD - bw;
+    const by = FOOTER_Y + 5;
+    roundRect(ctx, bx, by, bw, bh, bh/2);
+    ctx.fillStyle = accentEff; ctx.fill();
+    ctx.fillStyle = ctaTextC;
+    ctx.textBaseline = "middle";
+    ctx.fillText(sText, bx + bpx, by + bh/2 + 1);
+    ctx.textBaseline = "alphabetic";
+    const ax = bx + bpx + tw + gap;
+    const ay = by + bh/2;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay); ctx.lineTo(ax + arrowW, ay);
+    ctx.moveTo(ax + arrowW - 10, ay - 7); ctx.lineTo(ax + arrowW, ay); ctx.lineTo(ax + arrowW - 10, ay + 7);
+    ctx.strokeStyle = ctaTextC; ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.stroke();
+  }
+  if (showProgress){
+    const px = PAD, pw = CONTENT_W, ph = 6;
+    roundRect(ctx, px, PROGRESS_Y, pw, ph, ph/2);
+    ctx.fillStyle = hasImage ? "rgba(255,255,255,0.25)" : theme.progressBg; ctx.fill();
+    const fillW = pw * ((index + 1) / total);
+    if (fillW > 0){
+      roundRect(ctx, px, PROGRESS_Y, fillW, ph, ph/2);
+      ctx.fillStyle = accentEff; ctx.fill();
+    }
+  }
+
+  // ---- 4. Сборка контент-юнитов ----
+  const units = [];
+  // Каждый unit имеет: kind, height, draw(y), и опционально group (для подложки)
+
+  if (slide.badge){
+    const text = String(slide.badge).toUpperCase();
+    const font = "600 "+SZ.badge+"px "+fs.mono;
+    units.push({
+      kind: "badge", group: "badge", height: 60,
+      draw(y){
+        ctx.font = font;
+        const tw = ctx.measureText(text).width;
+        const bpx = 28, bh = 56;
+        const bw = tw + bpx*2 + 22;
+        roundRect(ctx, PAD, y, bw, bh, bh/2);
+        ctx.strokeStyle = accentEff; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(PAD + 18, y + bh/2, 5, 0, Math.PI*2);
+        ctx.fillStyle = accentEff; ctx.fill();
+        ctx.fillStyle = accentEff;
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, PAD + 32, y + bh/2);
+        ctx.textBaseline = "alphabetic";
+      }
+    });
+  }
+  if (slide.eyebrow){
+    const text = String(slide.eyebrow).toUpperCase();
+    const font = "600 "+SZ.eyebrow+"px "+fs.mono;
+    units.push({
+      kind: "eyebrow", group: "text", height: SZ.eyebrow + 8,
+      draw(y){ ctx.font = font; ctx.fillStyle = eyebrowColor; ctx.fillText(text, PAD, y + SZ.eyebrow); }
+    });
+  }
+  if (slide.headline){
+    const isCover = slide.type === "cover";
+    let fsize = slide.headlineSize != null ? slide.headlineSize : (isCover ? SZ.headlineCover : SZ.headline);
+    const tokens = tokenizeHeadline(slide.headline);
+    const lhRatio = 1.10;
+    const tryRender = (size) => {
+      const fontFn = (acc) => {
+        const it = (acc && fs.italics) ? "italic " : "";
+        return it + fs.weights.display + " " + size + "px " + fs.display;
+      };
+      const lines = layoutHeadlineLines(ctx, tokens, fontFn, HEADLINE_W);
+      return { lines, fontFn, size, h: lines.length * size * lhRatio };
+    };
+    let layout = tryRender(fsize);
+    if (slide.headlineSize == null) { while (layout.lines.length > 5 && fsize > 56){ fsize -= 4; layout = tryRender(fsize); } }
+
+    units.push({
+      kind: "headline", group: "text", height: layout.h,
+      draw(y){
+        const lh = layout.size * lhRatio;
+        layout.lines.forEach((line, li) => {
+          const lineY = y + li * lh;
+          let x = PAD;
+          for (const tok of line){
+            ctx.font = layout.fontFn(tok.accent);
+            ctx.fillStyle = tok.accent ? accentEff : textColor;
+            ctx.fillText(tok.ch, x, lineY + layout.size);
+            x += ctx.measureText(tok.ch).width;
+          }
+        });
+      }
+    });
+  }
+  if (slide.headline && slide.body){
+    units.push({
+      kind: "divider", group: "text", height: 20,
+      draw(y){
+        ctx.fillStyle = accentEff;
+        ctx.fillRect(PAD, y + 10, 44, 3);
+      }
+    });
+  }
+  if (slide.body){
+    let bsize = slide.bodySize != null ? slide.bodySize : SZ.body;
+    const tryWrap = (size) => { ctx.font = fs.weights.body + " " + size + "px " + fs.body; return wrapTextMulti(ctx, slide.body, CONTENT_W); };
+    let lines = tryWrap(bsize);
+    if (slide.bodySize == null) { while (lines.length > 9 && bsize > 28){ bsize -= 2; lines = tryWrap(bsize); } }
+    const lh = bsize * 1.58;
+    units.push({
+      kind: "body", group: "text", height: lines.length * lh,
+      draw(y){
+        ctx.font = fs.weights.body + " " + bsize + "px " + fs.body;
+        ctx.fillStyle = bodyColor;
+        lines.forEach((ln, i) => ctx.fillText(ln, PAD, y + i*lh + bsize));
+      }
+    });
+  }
+  if (slide.type === "stat" && slide.stat && slide.stat.value){
+    const valSize = SZ.statValue;
+    units.push({
+      kind: "statValue", group: "text", height: valSize * 0.95,
+      draw(y){
+        ctx.font = fs.weights.display + " " + valSize + "px " + fs.display;
+        ctx.fillStyle = accentEff;
+        ctx.fillText(String(slide.stat.value), PAD, y + valSize);
+      }
+    });
+    if (slide.stat.label){
+      const labFont = fs.weights.body + " " + SZ.statLabel + "px " + fs.body;
+      ctx.font = labFont;
+      const labLines = wrapTextMulti(ctx, slide.stat.label, CONTENT_W);
+      const llh = SZ.statLabel * 1.4;
+      units.push({
+        kind: "statLabel", group: "text", height: labLines.length * llh,
+        draw(y){
+          ctx.font = labFont; ctx.fillStyle = bodyColor;
+          labLines.forEach((ln, i) => ctx.fillText(ln, PAD, y + i*llh + SZ.statLabel));
+        }
+      });
+    }
+  }
+  if (slide.cta){
+    const ctaText = String(slide.cta) + "  →";
+    const ctaFont = "700 " + SZ.cta + "px " + fs.body;
+    ctx.font = ctaFont;
+    const ctaTw = ctx.measureText(ctaText).width;
+    const cbh = 88, cbpx = 44;
+    const cbw = ctaTw + cbpx*2;
+    units.push({
+      kind: "cta", group: "cta", height: cbh,
+      draw(y){
+        roundRect(ctx, PAD, y, cbw, cbh, cbh/2);
+        ctx.fillStyle = accent; ctx.fill();
+        ctx.font = ctaFont; ctx.fillStyle = ctaTextC;
+        ctx.textBaseline = "middle";
+        ctx.fillText(ctaText, PAD + cbpx, y + cbh/2);
+        ctx.textBaseline = "alphabetic";
+      }
+    });
+  }
+
+  // ---- 5. Layout — определяем стартовую Y по textPosition ----
+  const Z_TOP_EFF = showCounter ? Z_TOP + 30 : Z_TOP;
+  const Z_BOT_EFF = (showNick || showSwipe) ? Z_BOT - 30 : Z_BOT;
+  const totalH = units.reduce((s,u)=>s+u.height, 0);
+  const nGaps = Math.max(0, units.length - 1);
+  const free = (Z_BOT_EFF - Z_TOP_EFF) - totalH;
+  const GAP_MIN = 50, GAP_MAX = 110;
+
+  let pos = slide.textPosition || "auto";
+  if (pos === "auto"){
+    pos = slide.type === "cover" ? "bottom" : "auto-flow";
+  }
+
+  let gap, startY;
+  if (pos === "auto-flow"){
+    gap = nGaps > 0 ? Math.max(GAP_MIN, Math.min(GAP_MAX, free / nGaps)) : 0;
+    if (free > GAP_MAX * (nGaps || 1) && units.length > 0){
+      gap = GAP_MAX;
+      const blockH = totalH + gap * nGaps;
+      const center = (Z_TOP_EFF + Z_BOT_EFF) / 2;
+      startY = center - blockH / 2;
+    } else {
+      startY = Z_TOP_EFF;
+    }
+  } else if (pos === "top"){
+    gap = nGaps > 0 ? Math.max(GAP_MIN, Math.min(GAP_MAX*0.6, free / nGaps)) : 0;
+    startY = Z_TOP_EFF;
+  } else if (pos === "middle"){
+    gap = nGaps > 0 ? Math.min(GAP_MAX, GAP_MIN + 20) : 0;
+    const blockH = totalH + gap * nGaps;
+    // Центр всего слайда (а не центр зоны контента)
+    startY = H / 2 - blockH / 2;
+    if (startY < Z_TOP_EFF) startY = Z_TOP_EFF;
+    if (startY + blockH > FOOTER_Y - 40) startY = (FOOTER_Y - 40) - blockH;
+  } else { // bottom
+    gap = nGaps > 0 ? Math.min(GAP_MAX, GAP_MIN + 20) : 0;
+    const blockH = totalH + gap * nGaps;
+    // Прижимаем к нижней зоне (до футер-линии с минимальным отступом)
+    const bottomY = FOOTER_Y - 40;
+    startY = bottomY - blockH;
+    if (startY < Z_TOP_EFF) startY = Z_TOP_EFF;
+  }
+
+  // ---- 6. Подложка под текст (если включена) ----
+  // Стили:
+  //   "card"  — закруглённый прямоугольник только за body / statLabel
+  //   "quote" — bar+карточка только за body / statLabel
+  // Заголовок остаётся снаружи — подложка только под основным текстом.
+  if (slide.backdrop){
+    const style = slide.backdropStyle || "card";
+    const includeKinds = new Set(["body", "statLabel"]);
+    let yScan = startY;
+    let cardY1 = null, cardY2 = null;
+    for (const u of units){
+      if (includeKinds.has(u.kind)){
+        if (cardY1 === null) cardY1 = yScan;
+        cardY2 = yScan + u.height;
+      }
+      yScan += u.height + gap;
+    }
+    if (cardY1 !== null && cardY2 !== null){
+      const padX = 36, padY = 36;
+      const bx = PAD - padX;
+      const by = cardY1 - padY;
+      const bw = CONTENT_W + padX*2;
+      const bh = (cardY2 - cardY1) + padY*2;
+      const opacityDefault = style === "quote" ? 25 : 20;
+      const opacity = (slide.backdropOpacity != null ? slide.backdropOpacity : opacityDefault) / 100;
+
+      if (style === "quote"){
+        // Карточка: ровный левый край (под bar), скруглённый правый
+        const radius = 16;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + bw - radius, by);
+        ctx.arcTo(bx + bw, by, bx + bw, by + radius, radius);
+        ctx.lineTo(bx + bw, by + bh - radius);
+        ctx.arcTo(bx + bw, by + bh, bx + bw - radius, by + bh, radius);
+        ctx.lineTo(bx, by + bh);
+        ctx.closePath();
+        ctx.fillStyle = rgbaFromHex(accent, opacity);
+        ctx.fill();
+        // Bar слева — плотный акцент
+        const barW = 10;
+        ctx.fillStyle = accentEff;
+        ctx.fillRect(bx, by, barW, bh);
+      } else {
+        // Карточка
+        roundRect(ctx, bx, by, bw, bh, 28);
+        ctx.fillStyle = rgbaFromHex(accent, opacity);
+        ctx.fill();
+      }
+    }
+  }
+
+  // ---- 7. Рисуем все units ----
+  let y = startY;
+  for (const u of units){
+    u.draw(Math.round(y));
+    y += u.height + gap;
+  }
+}
+
+// ===== Парсер текста =====
+function accentize(s){
+  return String(s || "").replace(/\*\*([^*]+)\*\*/g, "*$1*").replace(/__([^_]+)__/g, "*$1*");
+}
+function emptySlide(id, type){
+  return {
+    id: id || Date.now(),
+    type: type || "body",
+    badge: "", eyebrow: "",
+    headline: "", body: "",
+    stat: { value: "", label: "" }, cta: "",
+    theme: "default",
+    coverImage: null,
+    gradient: true, gradientStrength: 80, blur: false,
+    textPosition: "auto",
+    backdrop: false, backdropStyle: "card", backdropOpacity: null,
+    headlineSize: null, bodySize: null
+  };
+}
+function parseSlideBlock(text){
+  const t = String(text).trim();
+  if (!t) return emptySlide();
+  const lines = t.split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const numMatch = t.match(/(\d+[%хx]|\d+[,.]\d+\s*[%]?|\d+\s*раз[аов]?|\d+x|\d{2,}\s*(?:млн|тыс|млрд)?)/i);
+  const base = emptySlide();
+  if (lines.length === 1 && lines[0].length < 100){
+    return Object.assign(base, { headline: accentize(lines[0]) });
+  }
+  const first = lines[0];
+  const rest = lines.slice(1).join(" ");
+  if (first.length < 100 || /\*\*|__/.test(first)){
+    return Object.assign(base, {
+      type: numMatch && rest.length > 0 ? "stat" : "body",
+      headline: accentize(first),
+      body: accentize(rest),
+      stat: numMatch ? { value: numMatch[1], label: "" } : { value:"", label:"" }
+    });
+  }
+  return Object.assign(base, { body: accentize(t.replace(/\n+/g, " ")) });
+}
+function parseText(input){
+  const text = String(input || "").trim();
+  if (!text) return [];
+  let parts = [];
+  const dividers = ["\n---\n", "\n===\n", "\n***\n", "---", "===", "***"];
+  for (const d of dividers){
+    if (text.includes(d)){
+      parts = text.split(d).map(s => s.trim()).filter(Boolean);
+      if (parts.length >= 2) break;
+      parts = [];
+    }
+  }
+  if (parts.length < 2){
+    const slideMarker = /(?:^|\n)\s*(?:слайд|slide)\s*\d+\s*[:.\-—]?\s*/gi;
+    if (slideMarker.test(text)){
+      slideMarker.lastIndex = 0;
+      parts = text.split(slideMarker).map(s => s.trim()).filter(Boolean);
+      if (parts.length < 2) parts = [];
+    }
+  }
+  if (parts.length < 2){
+    const numbered = text.split(/(?:^|\n)\s*\d+[.)]\s+/).map(s => s.trim()).filter(Boolean);
+    if (numbered.length >= 3) parts = numbered.slice(0, 10);
+  }
+  if (parts.length < 2){
+    const paras = text.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+    if (paras.length >= 3 && paras.length <= 12) parts = paras;
+  }
+  if (parts.length === 0) parts = [text];
+  parts = parts.slice(0, 10);
+  const slides = parts.map((p, i) => {
+    const s = parseSlideBlock(p);
+    s.id = Date.now() + i;
+    return s;
+  });
+  while (slides.length < 3){
+    slides.push(emptySlide(Date.now() + slides.length));
+  }
+  slides[0].type = "cover";
+  const last = slides[slides.length - 1];
+  const ctaWords = /(подпиш|сохран|поставь лайк|комментар|пиши в комм|жми|переходи|забер|пройд|дели(сь|тесь)|перешли|поделись)/i;
+  if (ctaWords.test((last.headline || "") + " " + (last.body || ""))){
+    last.type = "cta";
+    if (!last.cta) last.cta = "Подписаться";
+  }
+  return slides;
+}
+
+// ===== Адаптив через ResizeObserver =====
+// FORCE_COMPACT = true → одна колонка с табами (для узкого артефакта Claude).
+// FORCE_COMPACT = false → wide-layout c тремя колонками если ширина ≥ 1180.
+// При сборке HTML-версии для локального открытия эта константа автоматически меняется на false.
+const FORCE_COMPACT = false;
+const WIDE_BREAKPOINT = 1180;
+function useContainerSize(ref){
+  const [size, setSize] = useState({ w: 1200, h: 800 });
+  useEffect(() => {
+    if (!ref.current || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries){
+        const r = entry.contentRect;
+        setSize({ w: Math.round(r.width), h: Math.round(r.height) });
+      }
+    });
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
+}
+
+// ===== UI building blocks =====
+function SlideCanvas({ slide, index, total, width, height, opts }){
+  const ref = useRef(null);
+  const [img, setImg] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (slide.coverImage){
+      loadImage(slide.coverImage).then(loaded => {
+        if (!cancelled) setImg(loaded);
+      });
+    } else {
+      setImg(null);
+    }
+    return () => { cancelled = true; };
+  }, [slide.coverImage]);
+  useEffect(() => {
+    if (ref.current && slide) drawSlide(ref.current, slide, index, total, opts, img);
+  }, [slide, index, total, opts.themeKey, opts.accent, opts.fontSet, opts.nick, opts.showCounter, opts.showNick, opts.showSwipe, opts.showProgress, opts.showGrid, img]);
+  return e("canvas", { ref, style: { width, height, display: "block" } });
+}
+
+function Section({ label, children, gap, collapsible, defaultOpen }){
+  const [open, setOpen] = useState(defaultOpen !== false);
+  const isCollapsible = !!collapsible;
+  const showContent = !isCollapsible || open;
+  return e("div", { style: { display: "flex", flexDirection: "column", gap: gap || 10 } },
+    e("div", {
+      style: { display: "flex", alignItems: "center", gap: 8, cursor: isCollapsible ? "pointer" : "default", userSelect: "none" },
+      onClick: isCollapsible ? () => setOpen(o => !o) : undefined
+    },
+      e("span", { style: { fontSize: 10, fontWeight: 600, letterSpacing: "0.16em", textTransform: "uppercase", color: isCollapsible && open ? UI.accent : UI.muted } }, label),
+      e("div", { style: { flex: 1, height: 1, background: UI.border } }),
+      isCollapsible && e("span", { style: { fontSize: 14, color: UI.muted, lineHeight: 1, width: 14, textAlign: "center" } }, open ? "−" : "+")
+    ),
+    showContent && children
+  );
+}
+function Field({ label, children }){
+  return e("label", { style: { display: "flex", flexDirection: "column", gap: 6 } },
+    e("span", { style: { fontSize: 11, color: UI.muted, fontWeight: 500 } }, label),
+    children
+  );
+}
+function TextInput({ value, onChange, placeholder }){
+  return e("input", {
+    type: "text", value: value || "",
+    onChange: (ev) => onChange(ev.target.value),
+    placeholder,
+    style: { background: UI.surfaceAlt, border: "1px solid " + UI.border, borderRadius: 6, padding: "9px 11px", color: UI.text, fontSize: 13, width: "100%" },
+    onFocus: (ev) => ev.target.style.borderColor = UI.accent,
+    onBlur: (ev) => ev.target.style.borderColor = UI.border
+  });
+}
+function TextArea({ value, onChange, placeholder, rows, mono }){
+  return e("textarea", {
+    value: value || "",
+    onChange: (ev) => onChange(ev.target.value),
+    placeholder,
+    rows: rows || 3,
+    style: { background: UI.surfaceAlt, border: "1px solid " + UI.border, borderRadius: 6, padding: "9px 11px", color: UI.text, fontSize: mono ? 12 : 13, lineHeight: 1.5, width: "100%", fontFamily: mono ? "'DM Mono', monospace" : "inherit" },
+    onFocus: (ev) => ev.target.style.borderColor = UI.accent,
+    onBlur: (ev) => ev.target.style.borderColor = UI.border
+  });
+}
+function Toggle({ active, onClick, children, full, small }){
+  return e("button", {
+    onClick,
+    style: {
+      flex: full ? 1 : "initial",
+      padding: small ? "6px 10px" : "8px 12px",
+      borderRadius: 6,
+      border: "1px solid " + (active ? UI.accent : UI.border),
+      background: active ? "rgba(212,250,39,0.08)" : "transparent",
+      color: active ? UI.accent : UI.muted,
+      fontSize: small ? 10 : 11,
+      fontWeight: 600,
+      letterSpacing: "0.04em",
+      transition: "all 0.15s",
+      whiteSpace: "nowrap"
+    }
+  }, children);
+}
+function Slider({ value, onChange, min, max }){
+  return e("input", {
+    type: "range",
+    className: "cb-range",
+    min: min != null ? min : 0,
+    max: max != null ? max : 100,
+    value: value,
+    onChange: (ev) => onChange(parseInt(ev.target.value, 10))
+  });
+}
+
+function makeDefaults(){
+  const base = [
+    { type: "cover", eyebrow: "ВЫПУСК · 01", headline: "Заголовок твоей *карусели* здесь", body: "Подзаголовок в одно-два предложения, чтобы дать контекст." },
+    { type: "body",  eyebrow: "ПРОБЛЕМА",   headline: "Что *не работает* у большинства", body: "Опиши боль или ситуацию, в которой узнаёт себя твоя аудитория. Конкретно, без воды." },
+    { type: "body",  eyebrow: "РАЗВОРОТ",  headline: "А вот *что работает* на самом деле", body: "Раскрой главную мысль или подход. Дай пример или короткую формулу." },
+    { type: "stat",  eyebrow: "ЦИФРА",     stat: { value: "73%", label: "людей делают эту ошибку — и теряют клиентов" } },
+    { type: "cta",                          headline: "Сохрани, чтобы *не забыть*", body: "Поставь лайк, если было полезно, и подпишись — впереди ещё.", cta: "Подписаться" }
+  ];
+  return base.map((b, i) => Object.assign(emptySlide(i+1, b.type), b));
+}
+
+// ===== Импорт-модалка =====
+function ImportModal({ onClose, onImport }){
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState([]);
+  useEffect(() => {
+    if (text.trim()) setPreview(parseText(text)); else setPreview([]);
+  }, [text]);
+  return e("div", {
+    onClick: onClose,
+    style: { position: "fixed", inset: 0, zIndex: 999, background: "rgba(0,0,0,0.85)", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(8px)", padding: 16 }
+  },
+    e("div", {
+      onClick: (ev) => ev.stopPropagation(),
+      style: { background: UI.surface, border: "1px solid " + UI.border, borderRadius: 14, padding: 20, width: "100%", maxWidth: 720, maxHeight: "92vh", display: "flex", flexDirection: "column", gap: 14 }
+    },
+      e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start" } },
+        e("div", null,
+          e("div", { style: { fontSize: 15, fontWeight: 700, color: UI.text } }, "Импорт текста"),
+          e("div", { style: { fontSize: 11, color: UI.muted, marginTop: 4, lineHeight: 1.5 } }, "Вставь текст поста или текст уже разбитый по слайдам — раскидаю по контейнерам")
+        ),
+        e("button", { onClick: onClose, style: { color: UI.muted, fontSize: 22, padding: "0 6px", lineHeight: 1 } }, "×")
+      ),
+      e("div", { style: { fontSize: 10, color: UI.dim, lineHeight: 1.6, fontFamily: "'DM Mono', monospace" } },
+        "ФОРМАТ: ", e("span", { style: { color: UI.muted } }, "--- "),
+        "или ", e("span", { style: { color: UI.muted } }, "Слайд 1: "),
+        "разделяют слайды · ",
+        e("span", { style: { color: UI.muted } }, "**жирное** "), "→ акцент"
+      ),
+      e(TextArea, { value: text, onChange: setText, placeholder: "Вставь текст поста или уже разбитый по слайдам...", rows: 9, mono: true }),
+      preview.length > 0 && e("div", { style: { display: "flex", flexDirection: "column", gap: 6 } },
+        e("div", { style: { fontSize: 10, fontWeight: 600, letterSpacing: "0.16em", textTransform: "uppercase", color: UI.muted } }, "Превью · " + preview.length + " слайдов"),
+        e("div", { style: { border: "1px solid " + UI.border, borderRadius: 8, padding: 10, background: UI.bg, display: "flex", flexDirection: "column", gap: 8, maxHeight: 200, overflowY: "auto" } },
+          preview.map((s, i) => e("div", { key: i, style: { display: "flex", gap: 10, padding: "6px 8px", borderRadius: 6, background: UI.surfaceAlt, fontSize: 12 } },
+            e("span", { style: { fontFamily: "'DM Mono', monospace", color: UI.accent, fontSize: 9, fontWeight: 700, minWidth: 50, paddingTop: 2 } }, String(i+1).padStart(2,"0") + " · " + s.type),
+            e("div", { style: { flex: 1, color: UI.text, lineHeight: 1.5 } },
+              s.headline && e("div", { style: { fontWeight: 600, marginBottom: 2 } }, s.headline),
+              s.body && e("div", { style: { color: UI.muted, fontSize: 11 } }, s.body.slice(0, 120) + (s.body.length > 120 ? "..." : "")),
+              s.stat && s.stat.value && e("div", { style: { color: UI.accent, fontWeight: 700, fontSize: 11 } }, s.stat.value + (s.stat.label ? " · " + s.stat.label : "")),
+              s.cta && e("div", { style: { color: UI.accent, fontSize: 11 } }, "→ " + s.cta)
+            )
+          ))
+        )
+      ),
+      e("div", { style: { display: "flex", gap: 8 } },
+        e("button", { onClick: onClose, style: { flex: 1, padding: "11px", borderRadius: 8, border: "1px solid " + UI.border, color: UI.muted, fontSize: 12, fontWeight: 600 } }, "Отмена"),
+        e("button", {
+          onClick: () => { if (preview.length > 0){ onImport(preview); onClose(); } },
+          disabled: preview.length === 0,
+          style: { flex: 2, padding: "11px", borderRadius: 8, background: preview.length > 0 ? UI.accent : UI.surfaceAlt, color: preview.length > 0 ? UI.accentText : UI.dim, fontSize: 12, fontWeight: 700, opacity: preview.length === 0 ? 0.5 : 1 }
+        }, preview.length > 0 ? "Заменить слайды (" + preview.length + ")" : "Введи текст для импорта")
+      )
+    )
+  );
+}
+
+// ===== Панели глобальных настроек =====
+function StylePanel({ themeKey, setThemeKey, accent, setAccent, fontKey, setFontKey, showGrid, setShowGrid }){
+  return e("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
+    e(Section, { label: "Тема всей карусели" },
+      e("div", { style: { display: "flex", gap: 5 } },
+        Object.keys(THEMES).map(k => e(Toggle, { key: k, active: themeKey === k, onClick: () => setThemeKey(k), full: true }, THEMES[k].name))
+      ),
+      e("div", { style: { fontSize: 10, color: UI.dim, lineHeight: 1.5 } }, "На каждом слайде можно поставить свою тему — вне зависимости от общей.")
+    ),
+    e(Section, { label: "Акцентный цвет" },
+      e("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
+        e("input", { type: "color", value: accent, onChange: (ev) => setAccent(ev.target.value), style: { width: 44, height: 36, borderRadius: 6, padding: 0 } }),
+        e("input", {
+          type: "text", value: accent, onChange: (ev) => setAccent(ev.target.value),
+          style: { flex: 1, background: UI.surfaceAlt, border: "1px solid " + UI.border, borderRadius: 6, padding: "8px 10px", color: UI.text, fontSize: 12, fontFamily: "'Montserrat', monospace", fontWeight: 500, textTransform: "uppercase" }
+        })
+      ),
+      e("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } },
+        ACCENT_PRESETS.map(c => e("button", {
+          key: c, onClick: () => setAccent(c), title: c,
+          style: { width: 26, height: 26, borderRadius: 5, background: c, border: "2px solid " + (accent.toLowerCase() === c.toLowerCase() ? UI.text : "transparent") }
+        }))
+      )
+    ),
+    e(Section, { label: "Шрифт" },
+      e("div", { style: { display: "flex", flexDirection: "column", gap: 4 } },
+        Object.keys(FONT_SETS).map(k => {
+          const f = FONT_SETS[k];
+          const activeF = fontKey === k;
+          return e("button", {
+            key: k, onClick: () => setFontKey(k),
+            style: {
+              textAlign: "left", padding: "8px 12px", borderRadius: 6,
+              border: "1px solid " + (activeF ? UI.accent : UI.border),
+              background: activeF ? "rgba(212,250,39,0.06)" : "transparent",
+              color: activeF ? UI.accent : UI.text,
+              display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8
+            }
+          },
+            e("span", { style: { fontFamily: f.display, fontSize: 14, fontWeight: 600 } }, f.label),
+            e("span", { style: { fontFamily: f.body, fontSize: 10, fontWeight: 400, color: UI.muted, letterSpacing: "0.04em" } }, "Аа Бб")
+          );
+        })
+      )
+    ),
+    e(Section, { label: "Декор" },
+      e("div", { style: { display: "flex", gap: 5 } },
+        e(Toggle, { active: showGrid, onClick: () => setShowGrid(!showGrid), full: true, small: true }, "Сетка")
+      ),
+      e("div", { style: { fontSize: 10, color: UI.dim, lineHeight: 1.5 } }, "Полупрозрачная сетка 80px поверх фона — стиль warm grid.")
+    )
+  );
+}
+function FooterPanel({ nick, setNick, showNick, setShowNick, showCounter, setShowCounter, showSwipe, setShowSwipe, showProgress, setShowProgress }){
+  return e("div", { style: { display: "flex", flexDirection: "column", gap: 14 } },
+    e(Section, { label: "Подпись и декор" },
+      e(Field, { label: "Ник в углу слайда" },
+        e(TextInput, { value: nick, onChange: setNick, placeholder: "dmitriymarketing" })
+      ),
+      e("div", { style: { display: "flex", flexDirection: "column", gap: 5 } },
+        e("div", { style: { display: "flex", gap: 5 } },
+          e(Toggle, { active: showNick, onClick: () => setShowNick(!showNick), full: true, small: true }, "Ник"),
+          e(Toggle, { active: showCounter, onClick: () => setShowCounter(!showCounter), full: true, small: true }, "Счётчик")
+        ),
+        e("div", { style: { display: "flex", gap: 5 } },
+          e(Toggle, { active: showSwipe, onClick: () => setShowSwipe(!showSwipe), full: true, small: true }, "ЛИСТАЙ →"),
+          e(Toggle, { active: showProgress, onClick: () => setShowProgress(!showProgress), full: true, small: true }, "Прогресс")
+        )
+      )
+    )
+  );
+}
+
+// ===== Редактор слайда =====
+function SlideEditor({ slide, onChange }){
+  const update = (field, val) => onChange({ ...slide, [field]: val });
+  const updateStat = (field, val) => onChange({ ...slide, stat: { ...slide.stat, [field]: val } });
+
+  const types = [
+    { key: "cover", label: "Обложка" }, { key: "body", label: "Контент" },
+    { key: "stat", label: "Цифра" }, { key: "cta", label: "CTA" }
+  ];
+  const themeChoices = [
+    { key: "default", label: "По умолчанию" }, { key: "dark", label: "Тёмная" }, { key: "light", label: "Светлая" }
+  ];
+  const positions = [
+    { k: "auto", l: "Авто" }, { k: "top", l: "Сверху" }, { k: "middle", l: "Центр" }, { k: "bottom", l: "Снизу" }
+  ];
+
+  const handleFile = useCallback(async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToResizedDataURL(file, 1080, 1350);
+      onChange({ ...slide, coverImage: dataUrl });
+    } catch(err){ console.error(err); }
+    ev.target.value = "";
+  }, [slide, onChange]);
+
+  const gradientStrength = slide.gradientStrength != null ? slide.gradientStrength : 80;
+  const backdropStyle = slide.backdropStyle || "card";
+  const backdropOpacity = slide.backdropOpacity != null ? slide.backdropOpacity : (backdropStyle === "quote" ? 25 : 20);
+
+  return e("div", { style: { display: "flex", flexDirection: "column", gap: 14 } },
+    e(Section, { label: "Тип слайда" },
+      e("div", { style: { display: "flex", gap: 5 } },
+        types.map(t => e(Toggle, { key: t.key, active: slide.type === t.key, onClick: () => update("type", t.key), full: true }, t.label))
+      )
+    ),
+    e(Section, { label: "Тема этого слайда" },
+      e("div", { style: { display: "flex", gap: 5 } },
+        themeChoices.map(t => e(Toggle, { key: t.key, active: (slide.theme || "default") === t.key, onClick: () => update("theme", t.key), full: true, small: true }, t.label))
+      )
+    ),
+
+    e(Section, { label: "Содержание" },
+      e(Field, { label: "Заголовок (выделение через *звёздочки*)" },
+        e(TextArea, { value: slide.headline, onChange: (v) => update("headline", v), placeholder: "Например: Что *не работает* у большинства", rows: 2 })
+      ),
+      slide.headline && e(Field, { label: "Размер заголовка · " + (slide.headlineSize != null ? slide.headlineSize + "px" : "авто") },
+        e("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
+          e(Slider, { value: slide.headlineSize != null ? slide.headlineSize : 76, onChange: (v) => update("headlineSize", v), min: 36, max: 120 }),
+          e("button", {
+            onClick: () => update("headlineSize", null),
+            title: "Сбросить в авто",
+            style: { padding: "4px 8px", borderRadius: 5, border: "1px solid " + (slide.headlineSize == null ? UI.accent : UI.border), color: slide.headlineSize == null ? UI.accent : UI.muted, fontSize: 9, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }
+          }, "авто")
+        )
+      ),
+      slide.type !== "stat" && e(Field, { label: "Текст под заголовком" },
+        e(TextArea, { value: slide.body, onChange: (v) => update("body", v), placeholder: "Подзаголовок или раскрытие в одно-три предложения", rows: 3 })
+      ),
+      slide.type !== "stat" && slide.body && e(Field, { label: "Размер текста · " + (slide.bodySize != null ? slide.bodySize + "px" : "авто") },
+        e("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
+          e(Slider, { value: slide.bodySize != null ? slide.bodySize : 43, onChange: (v) => update("bodySize", v), min: 20, max: 72 }),
+          e("button", {
+            onClick: () => update("bodySize", null),
+            title: "Сбросить в авто",
+            style: { padding: "4px 8px", borderRadius: 5, border: "1px solid " + (slide.bodySize == null ? UI.accent : UI.border), color: slide.bodySize == null ? UI.accent : UI.muted, fontSize: 9, fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0 }
+          }, "авто")
+        )
+      ),
+      slide.type === "stat" && e(Fragment, null,
+        e(Field, { label: "Цифра" },
+          e(TextInput, { value: slide.stat.value, onChange: (v) => updateStat("value", v), placeholder: "73%" })
+        ),
+        e(Field, { label: "Подпись к цифре" },
+          e(TextArea, { value: slide.stat.label, onChange: (v) => updateStat("label", v), placeholder: "людей делают эту ошибку", rows: 2 })
+        )
+      ),
+      slide.type === "cta" && e(Field, { label: "Текст кнопки" },
+        e(TextInput, { value: slide.cta, onChange: (v) => update("cta", v), placeholder: "Подписаться" })
+      )
+    ),
+
+    // ====== ФОТО И ПОДЛОЖКА ======
+    e(Section, { label: "Фото и подложка", collapsible: true, defaultOpen: false },
+      // Загрузка / превью / удаление
+      !slide.coverImage && e("label", {
+        style: { padding: "14px 12px", border: "1px dashed " + UI.border, borderRadius: 6, color: UI.muted, fontSize: 11, cursor: "pointer", textAlign: "center", display: "block", fontWeight: 500 }
+      },
+        e("input", { type: "file", accept: "image/*", style: { display: "none" }, onChange: handleFile }),
+        "+ Загрузить фото"
+      ),
+      slide.coverImage && e("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
+        e("div", { style: { position: "relative", borderRadius: 6, overflow: "hidden", border: "1px solid " + UI.border } },
+          e("img", { src: slide.coverImage, alt: "cover", style: { width: "100%", display: "block", maxHeight: 140, objectFit: "cover" } }),
+          e("button", {
+            onClick: () => onChange({ ...slide, coverImage: null }),
+            style: { position: "absolute", top: 6, right: 6, padding: "4px 8px", borderRadius: 4, background: "rgba(0,0,0,0.7)", color: "#fff", fontSize: 10, fontWeight: 600 }
+          }, "× Удалить")
+        ),
+        e("div", { style: { display: "flex", gap: 5 } },
+          e(Toggle, { active: slide.gradient !== false, onClick: () => update("gradient", !(slide.gradient !== false)), full: true, small: true }, "Градиент"),
+          e(Toggle, { active: !!slide.blur, onClick: () => update("blur", !slide.blur), full: true, small: true }, "Блюр снизу")
+        ),
+        slide.gradient !== false && e(Field, { label: "Сила затемнения · " + gradientStrength + "%" },
+          e(Slider, { value: gradientStrength, onChange: (v) => update("gradientStrength", v), min: 0, max: 100 })
+        )
+      ),
+
+      // Положение текста
+      e(Field, { label: "Положение текста" },
+        e("div", { style: { display: "flex", gap: 4 } },
+          positions.map(p => e(Toggle, {
+            key: p.k, active: (slide.textPosition || "auto") === p.k,
+            onClick: () => update("textPosition", p.k), full: true, small: true
+          }, p.l))
+        )
+      ),
+
+      // Подложка под текст
+      e(Toggle, {
+        active: !!slide.backdrop, onClick: () => update("backdrop", !slide.backdrop), full: true, small: true
+      }, "Подложка под текст"),
+      !!slide.backdrop && e(Fragment, null,
+        e("div", { style: { display: "flex", gap: 5 } },
+          e(Toggle, { active: backdropStyle === "card", onClick: () => update("backdropStyle", "card"), full: true, small: true }, "Карточка"),
+          e(Toggle, { active: backdropStyle === "quote", onClick: () => update("backdropStyle", "quote"), full: true, small: true }, "Цитата")
+        ),
+        e(Field, { label: "Прозрачность · " + backdropOpacity + "%" },
+          e(Slider, { value: backdropOpacity, onChange: (v) => update("backdropOpacity", v), min: 5, max: 100 })
+        )
+      )
+    ),
+
+    e(Section, { label: "Доп. поля", collapsible: true, defaultOpen: false },
+      e(Field, { label: "Бейдж (с обводкой и точкой)" },
+        e(TextInput, { value: slide.badge, onChange: (v) => update("badge", v), placeholder: "Например: ОШИБКА №1" })
+      ),
+      e(Field, { label: "Над-заголовок (мелкий моно сверху)" },
+        e(TextInput, { value: slide.eyebrow, onChange: (v) => update("eyebrow", v), placeholder: "Например: ВЫПУСК · 01" })
+      ),
+      slide.type !== "cta" && e(Field, { label: "CTA-кнопка (если нужна)" },
+        e(TextInput, { value: slide.cta, onChange: (v) => update("cta", v), placeholder: "Подписаться" })
+      )
+    )
+  );
+}
+
+// ===== Header =====
+function HeaderBar({ slidesCount, onImport, onDownloadAll, isCompact, panelsHidden, setPanelsHidden }){
+  return e("div", { style: {
+    borderBottom: "1px solid " + UI.border,
+    padding: isCompact ? "10px 14px" : "12px 20px",
+    display: "flex", alignItems: "center", justifyContent: "space-between",
+    background: UI.surface, flexShrink: 0, gap: 10
+  } },
+    e("div", { style: {
+      display: "inline-flex", alignItems: "center", gap: 8,
+      border: "1.5px solid " + UI.accent, borderRadius: 100,
+      padding: "5px 12px", color: UI.accent,
+      fontSize: 9, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase",
+      whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
+    } },
+      e("div", { style: { width: 5, height: 5, borderRadius: "50%", background: UI.accent, animation: "cb-blink 2s infinite", flexShrink: 0 } }),
+      "Carousel Builder by Dmitriymarketing"
+    ),
+    e("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
+      e("button", {
+        onClick: () => setPanelsHidden(!panelsHidden),
+        title: panelsHidden ? "Показать панели" : "Скрыть панели",
+        style: { padding: "8px 10px", borderRadius: 6, border: "1px solid " + (panelsHidden ? UI.accent : UI.border), color: panelsHidden ? UI.accent : UI.muted, fontSize: 12, fontWeight: 700, lineHeight: 1, whiteSpace: "nowrap" }
+      }, panelsHidden ? "◧" : "◨"),
+      e("button", {
+        onClick: onImport,
+        style: { padding: "8px 12px", borderRadius: 6, border: "1px solid " + UI.border, color: UI.text, fontSize: 10, fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase", whiteSpace: "nowrap" }
+      }, "↓ Импорт"),
+      !isCompact && e("span", { style: { fontSize: 10, color: UI.dim, letterSpacing: "0.1em", textTransform: "uppercase" } }, slidesCount + " · 1080×1350"),
+      e("button", {
+        onClick: onDownloadAll,
+        style: { padding: "8px 14px", borderRadius: 6, background: UI.accent, color: UI.accentText, fontSize: 10, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", whiteSpace: "nowrap" }
+      }, "Скачать все ↓")
+    )
+  );
+}
+
+// ===== Лента миниатюр =====
+function ThumbStrip({ slides, active, setActive, removeSlide, addSlide, opts, horizontal }){
+  if (horizontal){
+    const TW = 70, TH = 88;
+    return e("div", {
+      className: "cb-thumbs",
+      style: { display: "flex", gap: 8, overflowX: "auto", padding: "10px 14px", borderTop: "1px solid " + UI.border, borderBottom: "1px solid " + UI.border, background: UI.surface, flexShrink: 0 }
+    },
+      slides.map((slide, i) => e("div", { key: slide.id, style: { display: "flex", flexDirection: "column", gap: 3, flexShrink: 0 } },
+        e("button", {
+          onClick: () => setActive(i),
+          style: { padding: 0, border: "1.5px solid " + (active === i ? UI.accent : UI.border), borderRadius: 4, overflow: "hidden", cursor: "pointer", position: "relative" }
+        },
+          e(SlideCanvas, { slide, index: i, total: slides.length, width: TW, height: TH, opts })
+        ),
+        e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 2px" } },
+          e("span", { style: { fontSize: 8, fontWeight: 600, color: active === i ? UI.accent : UI.muted, letterSpacing: "0.06em", textTransform: "uppercase" } }, String(i+1).padStart(2,"0")),
+          slides.length > 1 && e("button", {
+            onClick: (ev) => { ev.stopPropagation(); removeSlide(i); },
+            style: { fontSize: 12, color: UI.dim, padding: "0 3px", lineHeight: 1 }
+          }, "×")
+        )
+      )),
+      slides.length < 10 && e("button", {
+        onClick: addSlide,
+        style: { width: TW, height: TH, borderRadius: 4, border: "1px dashed " + UI.border, color: UI.muted, fontSize: 18, flexShrink: 0, alignSelf: "flex-start" }
+      }, "+")
+    );
+  }
+  const TW = 108, TH = 135;
+  return e("div", { style: { width: 150, flexShrink: 0, borderLeft: "1px solid " + UI.border, padding: "16px 10px", display: "flex", flexDirection: "column", gap: 8, overflowY: "auto", background: UI.surface } },
+    e("div", { style: { fontSize: 9, color: UI.muted, fontWeight: 600, letterSpacing: "0.16em", textTransform: "uppercase", padding: "0 4px 4px" } }, "Слайды"),
+    slides.map((slide, i) => e("div", { key: slide.id, style: { display: "flex", flexDirection: "column", gap: 4 } },
+      e("button", {
+        onClick: () => setActive(i),
+        style: { padding: 0, border: "1.5px solid " + (active === i ? UI.accent : UI.border), borderRadius: 4, overflow: "hidden", cursor: "pointer", position: "relative" }
+      },
+        e(SlideCanvas, { slide, index: i, total: slides.length, width: TW, height: TH, opts })
+      ),
+      e("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 2px" } },
+        e("span", { style: { fontSize: 9, fontWeight: 600, color: active === i ? UI.accent : UI.muted, letterSpacing: "0.06em", textTransform: "uppercase" } }, String(i+1).padStart(2,"0") + " · " + slide.type),
+        slides.length > 1 && e("button", {
+          onClick: (ev) => { ev.stopPropagation(); removeSlide(i); },
+          style: { fontSize: 14, color: UI.dim, padding: "0 4px", lineHeight: 1 }
+        }, "×")
+      )
+    )),
+    slides.length < 10 && e("button", {
+      onClick: addSlide,
+      style: { marginTop: 4, padding: "10px", borderRadius: 5, border: "1px dashed " + UI.border, color: UI.muted, fontSize: 11, fontWeight: 500 }
+    }, "+ добавить")
+  );
+}
+
+// ===== App =====
+function App(){
+  const [slides, setSlides] = useState(makeDefaults);
+  const [active, setActive] = useState(0);
+  const [themeKey, setThemeKey] = useState("dark");
+  const [accent, setAccent] = useState("#D4FA27");
+  const [fontKey, setFontKey] = useState("montserrat");
+  const [nick, setNick] = useState("dmitriymarketing");
+  const [showNick, setShowNick] = useState(true);
+  const [showCounter, setShowCounter] = useState(true);
+  const [showSwipe, setShowSwipe] = useState(true);
+  const [showProgress, setShowProgress] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [tab, setTab] = useState("slide");
+  const [panelsHidden, setPanelsHidden] = useState(false);
+
+  const rootRef = useRef(null);
+  const { w: contW, h: contH } = useContainerSize(rootRef);
+  // Compact: либо принудительно (FORCE_COMPACT), либо когда контейнер узкий.
+  const isCompact = FORCE_COMPACT || contW < WIDE_BREAKPOINT;
+  const winW = contW, winH = contH;
+
+  useEffect(() => {
+    const id = "cb-fonts-link";
+    if (typeof document === "undefined" || document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id; link.rel = "stylesheet"; link.href = FONTS_URL;
+    document.head.appendChild(link);
+  }, []);
+
+  const opts = useMemo(() => ({
+    themeKey, accent, fontSet: FONT_SETS[fontKey],
+    nick, showNick, showCounter, showSwipe, showProgress, showGrid
+  }), [themeKey, accent, fontKey, nick, showNick, showCounter, showSwipe, showProgress, showGrid]);
+
+  const updateSlide = useCallback((idx, ns) => setSlides(s => s.map((x,i) => i === idx ? ns : x)), []);
+  const addSlide = useCallback(() => {
+    setSlides(s => s.length >= 10 ? s : [...s, emptySlide(Date.now(), "body")]);
+    setActive(a => Math.min(a + 1, 9));
+  }, []);
+  const removeSlide = useCallback((idx) => {
+    setSlides(s => s.length <= 1 ? s : s.filter((_,i) => i !== idx));
+    setActive(a => Math.max(0, a >= idx ? a - 1 : a));
+  }, []);
+  const importSlides = useCallback((ns) => { setSlides(ns); setActive(0); }, []);
+
+  const downloadOne = useCallback(async (idx) => {
+    const slide = slides[idx];
+    let img = null;
+    if (slide.coverImage) img = await loadImage(slide.coverImage);
+    const c = document.createElement("canvas");
+    drawSlide(c, slide, idx, slides.length, opts, img);
+    const a = document.createElement("a");
+    a.href = c.toDataURL("image/png");
+    a.download = "slide-" + String(idx+1).padStart(2,"0") + ".png";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  }, [slides, opts]);
+  const downloadAll = useCallback(async () => {
+    for (let i = 0; i < slides.length; i++){
+      await downloadOne(i);
+      await new Promise(r => setTimeout(r, 500));
+    }
+  }, [slides, downloadOne]);
+
+  const NavBar = () => e("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "center" } },
+    e("button", {
+      onClick: () => setActive(Math.max(0, active-1)),
+      disabled: active === 0,
+      style: { padding: "7px 12px", borderRadius: 5, border: "1px solid " + UI.border, color: active === 0 ? UI.dim : UI.muted, fontSize: 11, opacity: active === 0 ? 0.4 : 1 }
+    }, "← пред"),
+    e("span", { style: { fontSize: 11, color: UI.muted, fontWeight: 500, padding: "0 6px" } }, "Слайд " + (active+1) + " из " + slides.length),
+    e("button", {
+      onClick: () => setActive(Math.min(slides.length-1, active+1)),
+      disabled: active === slides.length - 1,
+      style: { padding: "7px 12px", borderRadius: 5, border: "1px solid " + UI.border, color: active === slides.length - 1 ? UI.dim : UI.muted, fontSize: 11, opacity: active === slides.length - 1 ? 0.4 : 1 }
+    }, "след →"),
+    e("button", {
+      onClick: () => downloadOne(active),
+      style: { padding: "7px 12px", borderRadius: 5, border: "1px solid " + UI.accent, background: "rgba(212,250,39,0.08)", color: UI.accent, fontSize: 11, fontWeight: 600, marginLeft: 4 }
+    }, "↓ скачать")
+  );
+
+  // ============ COMPACT ============
+  if (isCompact){
+    // Адаптивный размер превью: подстраивается под высоту окна (~50%) и ширину (~45%).
+    // Минимум 280px высоты, максимум 760px.
+    const previewH = Math.max(280, Math.min(winH * 0.50, winW * 0.45 * 1350/1080, 760));
+    const previewW = Math.round(previewH * 1080 / 1350);
+    return e(Fragment, null,
+      e("style", null, GLOBAL_CSS),
+      e("div", { ref: rootRef, className: "cb-root", style: { display: "flex", flexDirection: "column", height: "100%", minHeight: "100vh", background: UI.bg, color: UI.text, overflow: "hidden" } },
+        importOpen && e(ImportModal, { onClose: () => setImportOpen(false), onImport: importSlides }),
+        e(HeaderBar, { slidesCount: slides.length, onImport: () => setImportOpen(true), onDownloadAll: downloadAll, isCompact: true, panelsHidden, setPanelsHidden }),
+
+        e("div", { style: { flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" } },
+
+          e("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", padding: "18px 14px", gap: 10, background: UI.bg } },
+            e("div", { style: { borderRadius: 5, overflow: "hidden", border: "1px solid " + UI.border, boxShadow: "0 12px 36px rgba(0,0,0,0.4)" } },
+              e(SlideCanvas, { slide: slides[active], index: active, total: slides.length, width: previewW, height: previewH, opts })
+            ),
+            e(NavBar, null)
+          ),
+
+          e(ThumbStrip, { slides, active, setActive, removeSlide, addSlide, opts, horizontal: true }),
+
+          !panelsHidden && e("div", { style: { display: "flex", gap: 4, padding: "8px 14px 0", background: UI.surface, borderBottom: "1px solid " + UI.border, position: "sticky", top: 0, zIndex: 5 } },
+            [
+              { k: "slide", l: "Слайд " + (active+1) },
+              { k: "style", l: "Стиль" },
+              { k: "footer", l: "Подпись" }
+            ].map(t => e("button", {
+              key: t.k, onClick: () => setTab(t.k),
+              style: {
+                flex: 1, padding: "9px 6px",
+                borderBottom: "2px solid " + (tab === t.k ? UI.accent : "transparent"),
+                color: tab === t.k ? UI.accent : UI.muted,
+                fontSize: 10, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase"
+              }
+            }, t.l))
+          ),
+
+          !panelsHidden && e("div", { style: { padding: "14px 14px 24px", background: UI.surface } },
+            tab === "slide" && e(SlideEditor, { slide: slides[active], onChange: (s) => updateSlide(active, s) }),
+            tab === "style" && e(StylePanel, { themeKey, setThemeKey, accent, setAccent, fontKey, setFontKey, showGrid, setShowGrid }),
+            tab === "footer" && e(FooterPanel, { nick, setNick, showNick, setShowNick, showCounter, setShowCounter, showSwipe, setShowSwipe, showProgress, setShowProgress })
+          )
+        )
+      )
+    );
+  }
+
+  // ============ WIDE — адаптивные размеры превью и редактора ============
+  // Редактор: ширина зависит от ширины окна (но в разумных границах).
+  const editorW = Math.max(340, Math.min(460, Math.round(winW * 0.23)));
+  // Доступное место под превью: winW минус левый сайдбар, редактор, миниатюры и отступы.
+  const sideUsed = (panelsHidden ? 0 : 280) + (panelsHidden ? 0 : editorW) + (panelsHidden ? 0 : 150);
+  const availW = Math.max(360, winW - sideUsed - 80);
+  const availH = Math.max(420, winH - 180);
+  const scaleByH = availH / 1350;
+  const scaleByW = availW / 1080;
+  const PREVIEW_SCALE = Math.max(0.32, Math.min(0.85, Math.min(scaleByH, scaleByW)));
+  const PW = Math.round(1080 * PREVIEW_SCALE);
+  const PH = Math.round(1350 * PREVIEW_SCALE);
+
+  return e(Fragment, null,
+    e("style", null, GLOBAL_CSS),
+    e("div", { ref: rootRef, className: "cb-root", style: { display: "flex", flexDirection: "column", height: "100%", minHeight: "100vh", background: UI.bg, color: UI.text, overflow: "hidden" } },
+      importOpen && e(ImportModal, { onClose: () => setImportOpen(false), onImport: importSlides }),
+      e(HeaderBar, { slidesCount: slides.length, onImport: () => setImportOpen(true), onDownloadAll: downloadAll, isCompact: false, panelsHidden, setPanelsHidden }),
+
+      e("div", { style: { display: "flex", flex: 1, overflow: "hidden" } },
+        !panelsHidden && e("div", { style: { width: 280, flexShrink: 0, borderRight: "1px solid " + UI.border, padding: "18px 16px", display: "flex", flexDirection: "column", gap: 18, overflowY: "auto", background: UI.surface } },
+          e(StylePanel, { themeKey, setThemeKey, accent, setAccent, fontKey, setFontKey, showGrid, setShowGrid }),
+          e(FooterPanel, { nick, setNick, showNick, setShowNick, showCounter, setShowCounter, showSwipe, setShowSwipe, showProgress, setShowProgress })
+        ),
+
+        e("div", { style: { flex: 1, display: "flex", overflow: "hidden" } },
+          e("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "28px 20px", gap: 14, overflowY: "auto", background: UI.bg } },
+            e("div", { style: { borderRadius: 6, overflow: "hidden", border: "1px solid " + UI.border, boxShadow: "0 20px 60px rgba(0,0,0,0.4)" } },
+              e(SlideCanvas, { slide: slides[active], index: active, total: slides.length, width: PW, height: PH, opts })
+            ),
+            e(NavBar, null)
+          ),
+          !panelsHidden && e("div", { style: { width: editorW, flexShrink: 0, borderLeft: "1px solid " + UI.border, padding: "18px 16px", display: "flex", flexDirection: "column", gap: 16, overflowY: "auto", background: UI.surface } },
+            e("div", { style: { fontSize: 11, color: UI.muted, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase" } }, "Редактор · Слайд " + (active+1)),
+            e(SlideEditor, { slide: slides[active], onChange: (s) => updateSlide(active, s) })
+          )
+        ),
+
+        !panelsHidden && e(ThumbStrip, { slides, active, setActive, removeSlide, addSlide, opts, horizontal: false })
+      )
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(e(App));
+  </script>
+</body>
+</html>
