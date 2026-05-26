@@ -307,7 +307,7 @@ function drawSlide(canvas, slide, index, total, opts, img){
   const bodyColor = hasImage ? "rgba(255,255,255,0.92)" : theme.body;
   const eyebrowColor = hasImage ? "rgba(255,255,255,0.75)" : theme.muted;
 
-  const SZ = { eyebrow:26, badge:24, headlineCover:84, headline:76, body:43, statValue:200, statLabel:36, cta:38, footer:26, counter:25, swipe:22 };
+  const SZ = { eyebrow:26, badge:24, headlineCover:84, headline:60, body:40, statValue:200, statLabel:36, cta:38, footer:26, counter:25, swipe:22 };
 
   // ---- 1. Фон: цвет или фото ----
   if (hasImage){
@@ -687,7 +687,7 @@ function emptySlide(id, type){
     theme: "default",
     coverImage: null,
     gradient: true, gradientStrength: 80, blur: false,
-    textPosition: "auto",
+    textPosition: "middle",
     backdrop: false, backdropStyle: "card", backdropOpacity: null,
     headlineSize: null, bodySize: null
   };
@@ -1063,7 +1063,7 @@ function SlideEditor({ slide, onChange }){
       ),
       slide.headline && e(Field, { label: "Размер заголовка · " + (slide.headlineSize != null ? slide.headlineSize + "px" : "авто") },
         e("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
-          e(Slider, { value: slide.headlineSize != null ? slide.headlineSize : 76, onChange: (v) => update("headlineSize", v), min: 36, max: 120 }),
+          e(Slider, { value: slide.headlineSize != null ? slide.headlineSize : 60, onChange: (v) => update("headlineSize", v), min: 36, max: 120 }),
           e("button", {
             onClick: () => update("headlineSize", null),
             title: "Сбросить в авто",
@@ -1076,7 +1076,7 @@ function SlideEditor({ slide, onChange }){
       ),
       slide.type !== "stat" && slide.body && e(Field, { label: "Размер текста · " + (slide.bodySize != null ? slide.bodySize + "px" : "авто") },
         e("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
-          e(Slider, { value: slide.bodySize != null ? slide.bodySize : 43, onChange: (v) => update("bodySize", v), min: 20, max: 72 }),
+          e(Slider, { value: slide.bodySize != null ? slide.bodySize : 40, onChange: (v) => update("bodySize", v), min: 20, max: 72 }),
           e("button", {
             onClick: () => update("bodySize", null),
             title: "Сбросить в авто",
